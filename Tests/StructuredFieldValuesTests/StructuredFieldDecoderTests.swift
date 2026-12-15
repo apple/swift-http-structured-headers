@@ -182,6 +182,17 @@ final class StructuredFieldDecoderTests: XCTestCase {
         XCTAssertEqual(ItemField(Double(5.0)), try StructuredFieldValueDecoder().decode(from: Array(headerField.utf8)))
     }
 
+    func testDecodingDecimalAsDoubleIsCorrectlyRounded() throws {
+        XCTAssertEqual(ItemField(Double(0.3)), try StructuredFieldValueDecoder().decode(from: Array("0.3".utf8)))
+        XCTAssertEqual(ItemField(Double(-7.81)), try StructuredFieldValueDecoder().decode(from: Array("-7.81".utf8)))
+        XCTAssertEqual(
+            ItemField(Double(-19.993)),
+            try StructuredFieldValueDecoder().decode(from: Array("-19.993".utf8))
+        )
+        // The parser never produces exponent 0, so cover it directly.
+        XCTAssertEqual(Double(5.0), Double(PseudoDecimal(mantissa: 5, exponent: 0)))
+    }
+
     func testAskingForTheWrongType() throws {
         let headerField = "gzip"
         let intField = "5"
