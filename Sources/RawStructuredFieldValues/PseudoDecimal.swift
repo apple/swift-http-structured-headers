@@ -11,19 +11,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#elseif canImport(Android)
-import Android
-#elseif canImport(WinSDK)
-import WinSDK
-#else
-#error("Unsupported OS")
-#endif
 
 /// A pseudo-representation of a decimal number.
 ///
@@ -227,6 +214,19 @@ extension String {
 extension Double {
     public init(_ pseudoDecimal: PseudoDecimal) {
         // Divide by an exact power of ten: multiplying by an inexact negative power of ten rounds twice.
-        self = Double(pseudoDecimal.mantissa) / pow(10, -Double(pseudoDecimal.exponent))
+        let divisor: Double
+        switch pseudoDecimal.exponent {
+        case 0:
+            divisor = 1
+        case -1:
+            divisor = 10
+        case -2:
+            divisor = 100
+        case -3:
+            divisor = 1000
+        default:
+            preconditionFailure("Invalid exponent for structured header decimal: \(pseudoDecimal.exponent)")
+        }
+        self = Double(pseudoDecimal.mantissa) / divisor
     }
 }
