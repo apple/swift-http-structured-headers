@@ -209,7 +209,11 @@ extension _StructuredFieldEncoder: Encoder {
     }
 
     func unkeyedContainer() -> UnkeyedEncodingContainer {
-        StructuredFieldUnkeyedEncodingContainer(encoder: self)
+        if case .itemOrInnerList(let params) = self.currentStackEntry.storage {
+            // This is an inner list, even if nothing is ever appended to it.
+            self.currentStackEntry.storage = .innerList(InnerList(bareInnerList: [], parameters: params))
+        }
+        return StructuredFieldUnkeyedEncodingContainer(encoder: self)
     }
 
     func singleValueContainer() -> SingleValueEncodingContainer {
@@ -385,16 +389,13 @@ extension _StructuredFieldEncoder {
         case .innerList(let list):
             return list.bareInnerList.count
 
-        case .itemOrInnerList:
-            return 0
-
         case .list(let list):
             return list.count
 
         case .listHeader:
             return 0
 
-        case .dictionaryHeader, .dictionary, .itemHeader, .item, .parameters:
+        case .dictionaryHeader, .dictionary, .itemHeader, .item, .parameters, .itemOrInnerList:
             fatalError("Cannot have unkeyed container at \(self.currentStackEntry)")
         }
     }
@@ -534,18 +535,13 @@ extension _StructuredFieldEncoder {
                 try value.encode(to: self)
                 try self.pop()
 
-            case .itemOrInnerList(let params):
-                // This is an inner list.
-                self.currentStackEntry.storage = .innerList(InnerList(bareInnerList: [], parameters: params))
-                fallthrough
-
             case .innerList, .bareInnerList:
                 // This may only be an item.
                 self.push(key: .init(intValue: self.count), newStorage: .item(.init(bareItem: nil, parameters: [:])))
                 try value.encode(to: self)
                 try self.pop()
 
-            case .dictionaryHeader, .dictionary, .itemHeader, .item, .parameters:
+            case .dictionaryHeader, .dictionary, .itemHeader, .item, .parameters, .itemOrInnerList:
                 throw StructuredHeaderError.invalidTypeForItem
             }
         }
@@ -975,14 +971,8 @@ extension _StructuredFieldEncoder {
                 list.append(Item(bareItem: bareItem, parameters: [:]))
                 self = .bareInnerList(list)
 
-            case .itemOrInnerList(let params):
-                // This is an inner list.
-                self = .innerList(
-                    InnerList(bareInnerList: [Item(bareItem: bareItem, parameters: [:])], parameters: params)
-                )
-
             case .dictionaryHeader, .dictionary, .itemHeader, .item,
-                .parameters:
+                .parameters, .itemOrInnerList:
                 throw StructuredHeaderError.invalidTypeForItem
             }
         }

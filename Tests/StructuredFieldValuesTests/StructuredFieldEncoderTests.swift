@@ -310,6 +310,45 @@ final class StructuredFieldEncoderTests: XCTestCase {
         XCTAssertEqual(Array("(1 2 3), (4 5 6)".utf8), try encoder.encode(List(header)))
     }
 
+    func testEmptyInnerListsBare() throws {
+        struct DictionaryField: StructuredFieldValue {
+            static let structuredFieldType: StructuredFieldType = .dictionary
+            var x: [Int]
+        }
+
+        let encoder = StructuredFieldValueEncoder()
+        XCTAssertEqual(Array("(), (1 2 3), ()".utf8), try encoder.encode(List([[], [1, 2, 3], []])))
+        XCTAssertEqual(Array("x=()".utf8), try encoder.encode(DictionaryField(x: [])))
+    }
+
+    func testInnerListsNestedUnkeyedContainerAfterParameters() throws {
+        struct Integers: Codable, Equatable {
+            enum CodingKeys: String, CodingKey {
+                case items
+                case parameters
+            }
+
+            var items: [Int]
+            var parameters: [String: String]
+
+            func encode(to encoder: Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(self.parameters, forKey: .parameters)
+                var items = container.nestedUnkeyedContainer(forKey: .items)
+                for item in self.items {
+                    try items.encode(item)
+                }
+            }
+        }
+
+        let encoder = StructuredFieldValueEncoder()
+        let header = [
+            Integers(items: [1, 2], parameters: ["a": "x"]),
+            Integers(items: [], parameters: ["a": "x"]),
+        ]
+        XCTAssertEqual(Array("(1 2);a=x, ();a=x".utf8), try encoder.encode(List(header)))
+    }
+
     func testListFieldInnerListsParameters() throws {
         struct Integers: Equatable, Codable {
             var items: [Int]
