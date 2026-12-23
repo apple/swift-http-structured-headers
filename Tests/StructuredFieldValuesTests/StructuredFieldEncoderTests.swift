@@ -64,11 +64,71 @@ final class StructuredFieldEncoderTests: XCTestCase {
     func testEncodeDecimalWithPositiveExponent() throws {
         // Foundation stores trailing zeros as a positive exponent, so 100 is 1e2.
         let encoder = StructuredFieldValueEncoder()
+        XCTAssertEqual(Array("10.0".utf8), try encoder.encode(ItemField(Decimal(10))))
         XCTAssertEqual(Array("100.0".utf8), try encoder.encode(ItemField(Decimal(100))))
-        XCTAssertEqual(Array("900000000000.0".utf8), try encoder.encode(ItemField(Decimal(string: "9e11")!)))
         XCTAssertEqual(Array("-100.0, 100.0".utf8), try encoder.encode(List([Decimal(-100), Decimal(100)])))
-        XCTAssertThrowsError(try encoder.encode(ItemField(Decimal(string: "1e12")!)))
-        XCTAssertThrowsError(try encoder.encode(List([Decimal(string: "1e12")!])))
+
+        // Boundaries: the largest value with a positive exponent, and the largest values overall.
+        XCTAssertEqual(Array("999999999990.0".utf8), try encoder.encode(ItemField(Decimal(999_999_999_990))))
+        XCTAssertEqual(Array("999999999999.0".utf8), try encoder.encode(ItemField(Decimal(999_999_999_999))))
+        XCTAssertEqual(
+            Array("999999999999.999".utf8),
+            try encoder.encode(ItemField(Decimal(string: "999999999999.999")!))
+        )
+        XCTAssertEqual(
+            Array("-999999999999.999".utf8),
+            try encoder.encode(ItemField(Decimal(string: "-999999999999.999")!))
+        )
+    }
+
+    func testEncodeDecimalViaSingleValueContainer() throws {
+        struct SingleDecimal: StructuredFieldValue {
+            static let structuredFieldType: StructuredFieldType = .item
+            var value: Decimal
+
+            func encode(to encoder: Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(self.value)
+            }
+
+            init(_ value: Decimal) {
+                self.value = value
+            }
+
+            init(from decoder: Decoder) throws {
+                self.value = try decoder.singleValueContainer().decode(Decimal.self)
+            }
+        }
+
+        let encoder = StructuredFieldValueEncoder()
+        XCTAssertEqual(Array("100.0".utf8), try encoder.encode(SingleDecimal(Decimal(100))))
+        XCTAssertEqual(Array("-1.5".utf8), try encoder.encode(SingleDecimal(Decimal(string: "-1.5")!)))
+        XCTAssertThrowsError(try encoder.encode(SingleDecimal(Decimal(string: "1e12")!))) { error in
+            XCTAssertEqual(error as? StructuredHeaderError, .invalidIntegerOrDecimal)
+        }
+    }
+
+    func testEncodeOutOfRangeDecimalThrows() throws {
+        let encoder = StructuredFieldValueEncoder()
+        let invalid: [Decimal] = [
+            Decimal(string: "1e12")!,  // Too large, fails validation.
+            Decimal(string: "-1e12")!,  // Too large in the negative direction.
+            Decimal(string: "1e19")!,  // Overflows Int64 while folding the exponent.
+            Decimal(string: "1e64")!,
+            Decimal(string: "1.2345")!,  // More than three decimal places.
+            Decimal.nan,
+            Decimal(string: "18446744073709551617")!,  // 2^64 + 1
+            Decimal(string: "-9223372036854775808")!,  // -2^63
+        ]
+
+        for value in invalid {
+            XCTAssertThrowsError(try encoder.encode(ItemField(value)), "\(value)") { error in
+                XCTAssertEqual(error as? StructuredHeaderError, .invalidIntegerOrDecimal, "\(value)")
+            }
+            XCTAssertThrowsError(try encoder.encode(List([value])), "\(value)") { error in
+                XCTAssertEqual(error as? StructuredHeaderError, .invalidIntegerOrDecimal, "\(value)")
+            }
+        }
     }
 
     func testEncodeKeyedItemHeader() throws {

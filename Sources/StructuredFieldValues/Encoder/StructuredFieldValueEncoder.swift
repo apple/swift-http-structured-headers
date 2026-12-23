@@ -972,7 +972,13 @@ extension Item {
 
 extension PseudoDecimal {
     fileprivate init(_ decimal: Decimal) throws {
-        var significand = (decimal.significand.magnitude as NSNumber).intValue  // Yes, really.
+        guard decimal.isFinite, decimal.exponent >= -3,
+            decimal.significand.magnitude <= Decimal(Int64(999_999_999_999_999))
+        else {
+            throw StructuredHeaderError.invalidIntegerOrDecimal
+        }
+
+        var significand = (decimal.significand.magnitude as NSNumber).int64Value
         var decimalExponent = decimal.exponent
 
         // Foundation stores trailing zeros as a positive exponent (100 is 1e2), so fold them into the significand.
@@ -985,12 +991,9 @@ extension PseudoDecimal {
             decimalExponent -= 1
         }
 
-        guard let exponent = Int8(exactly: decimalExponent) else {
-            throw StructuredHeaderError.invalidIntegerOrDecimal
-        }
-
-        let mantissa = significand * (decimal.isSignMinus ? -1 : 1)
-        try Self.validate(mantissa: Int64(mantissa), exponent: exponent)
-        self.init(mantissa: mantissa, exponent: Int(exponent))
+        try self.init(
+            validatingMantissa: decimal.isSignMinus ? -significand : significand,
+            exponent: Int8(decimalExponent)
+        )
     }
 }
