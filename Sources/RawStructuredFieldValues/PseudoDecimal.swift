@@ -58,6 +58,12 @@ public struct PseudoDecimal: Hashable, Sendable {
         Self.fatalValidate(mantissa: self._mantissa, exponent: self._exponent)
     }
 
+    package init(validatingMantissa mantissa: Int64, exponent: Int8) throws {
+        try Self.validate(mantissa: mantissa, exponent: exponent)
+        self._mantissa = mantissa
+        self._exponent = exponent
+    }
+
     internal init<Bytes: RandomAccessCollection>(bytes: Bytes) where Bytes.Element == UInt8 {
         let elements = bytes.split(separator: asciiPeriod, maxSplits: 1)
         // Precondition is safe, this can only be called from the parser which has already validated the formatting.
