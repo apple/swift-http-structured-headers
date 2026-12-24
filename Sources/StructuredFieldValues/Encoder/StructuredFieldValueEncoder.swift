@@ -972,8 +972,9 @@ extension Item {
 
 extension PseudoDecimal {
     fileprivate init(_ decimal: Decimal) throws {
-        guard decimal.isFinite, decimal.exponent >= -3,
-            decimal.significand.magnitude <= Decimal(Int64(999_999_999_999_999))
+        guard
+            decimal.isFinite && decimal.exponent >= -3
+                && decimal.significand.magnitude <= Decimal(Int64(999_999_999_999_999))
         else {
             throw StructuredHeaderError.invalidIntegerOrDecimal
         }

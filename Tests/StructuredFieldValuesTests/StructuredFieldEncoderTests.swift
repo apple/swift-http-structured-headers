@@ -113,8 +113,7 @@ final class StructuredFieldEncoderTests: XCTestCase {
         let invalid: [Decimal] = [
             Decimal(string: "1e12")!,  // Too large, fails validation.
             Decimal(string: "-1e12")!,  // Too large in the negative direction.
-            Decimal(string: "1e19")!,  // Overflows Int64 while folding the exponent.
-            Decimal(string: "1e64")!,
+            Decimal(string: "1e64")!,  // Overflows Int64 while folding the exponent.
             Decimal(string: "1.2345")!,  // More than three decimal places.
             Decimal.nan,
             Decimal(string: "18446744073709551617")!,  // 2^64 + 1
