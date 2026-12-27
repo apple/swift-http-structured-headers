@@ -127,6 +127,22 @@ final class StructuredFieldSerializerTests: XCTestCase {
         }
     }
 
+    func testRejectsEmptyDictionaryKey() {
+        var serializer = StructuredFieldValueSerializer()
+        let item = Item(bareItem: RFC9651BareItem.integer(1), parameters: [:])
+        XCTAssertThrowsError(try serializer.writeDictionaryFieldValue(["": .item(item)])) { error in
+            XCTAssertEqual(error as? StructuredHeaderError, .invalidKey)
+        }
+    }
+
+    func testRejectsEmptyParameterKey() {
+        var serializer = StructuredFieldValueSerializer()
+        let item = Item(bareItem: RFC9651BareItem.integer(1), parameters: ["": .bool(true)])
+        XCTAssertThrowsError(try serializer.writeItemFieldValue(item)) { error in
+            XCTAssertEqual(error as? StructuredHeaderError, .invalidKey)
+        }
+    }
+
     func testCanPassAllSerializationFixtures() throws {
         // This is a bulk-test: we run across all the fixtures in the fixtures directory to confirm we can handle all of them.
         for fixture in FixturesLoader.serializingFixtures {
