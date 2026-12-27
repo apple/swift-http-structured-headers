@@ -168,7 +168,9 @@ extension PseudoDecimal: ExpressibleByFloatLiteral {
         // to an integer.
         var multiplied = value * 1000
         multiplied.round(.toNearestOrEven)
-        let mantissa = Int64(exactly: multiplied)!
+        guard let mantissa = Int64(exactly: multiplied) else {
+            throw StructuredHeaderError.invalidIntegerOrDecimal
+        }
         self._mantissa = mantissa
         self._exponent = -3
         try Self.validate(mantissa: self._mantissa, exponent: self._exponent)

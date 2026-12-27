@@ -130,6 +130,28 @@ final class StructuredFieldEncoderTests: XCTestCase {
         }
     }
 
+    func testEncodeOutOfRangeFloatingPointThrows() throws {
+        let encoder = StructuredFieldValueEncoder()
+        let invalid: [Double] = [
+            1e12,  // Too large, fails validation.
+            1e16,  // Overflows Int64 once scaled by 1000.
+            -1e16,
+            .greatestFiniteMagnitude,
+            .infinity,
+            -.infinity,
+            .nan,
+        ]
+
+        for value in invalid {
+            XCTAssertThrowsError(try encoder.encode(ItemField(value)), "\(value)") { error in
+                XCTAssertEqual(error as? StructuredHeaderError, .invalidIntegerOrDecimal, "\(value)")
+            }
+            XCTAssertThrowsError(try encoder.encode(List([value])), "\(value)") { error in
+                XCTAssertEqual(error as? StructuredHeaderError, .invalidIntegerOrDecimal, "\(value)")
+            }
+        }
+    }
+
     func testEncodeKeyedItemHeader() throws {
         struct KeyedItem<ItemType: Codable & Equatable>: Equatable, StructuredFieldValue {
             static var structuredFieldType: StructuredFieldType {
