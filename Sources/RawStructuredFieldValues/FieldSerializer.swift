@@ -243,14 +243,12 @@ extension StructuredFieldValueSerializer {
 extension String {
     func validateStructuredHeaderKey() throws {
         let utf8View = self.utf8
-        if let firstByte = utf8View.first {
-            switch firstByte {
-            case asciiLowercases, asciiAsterisk:
-                // Good
-                ()
-            default:
-                throw StructuredHeaderError.invalidKey
-            }
+        switch utf8View.first {
+        case .some(asciiLowercases), .some(asciiAsterisk):
+            // Good
+            ()
+        default:
+            throw StructuredHeaderError.invalidKey
         }
 
         let validKey = utf8View.dropFirst().allSatisfy {
