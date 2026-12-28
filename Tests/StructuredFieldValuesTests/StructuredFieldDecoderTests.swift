@@ -289,6 +289,45 @@ final class StructuredFieldDecoderTests: XCTestCase {
         XCTAssertEqual(expected, try decoder.decode(from: Array(headerField.utf8)))
     }
 
+    func testDecodingLowercaseKeyStrategyWithOptionalDictionaryMember() throws {
+        struct Camel: StructuredFieldValue, Equatable {
+            static let structuredFieldType: StructuredFieldType = .dictionary
+
+            var hasHump: Bool?
+        }
+
+        var decoder = StructuredFieldValueDecoder()
+        decoder.keyDecodingStrategy = .lowercase
+
+        XCTAssertEqual(Camel(hasHump: false), try decoder.decode(from: Array("hashump=?0".utf8)))
+        XCTAssertEqual(Camel(hasHump: nil), try decoder.decode(from: Array("species=dromedary".utf8)))
+    }
+
+    func testDecodingLowercaseKeyStrategyWithOptionalParameter() throws {
+        struct CamelParameters: Codable, Equatable {
+            var hasHump: Bool?
+        }
+
+        struct Camel: StructuredFieldValue, Equatable {
+            static let structuredFieldType: StructuredFieldType = .item
+
+            var item: String
+            var parameters: CamelParameters
+        }
+
+        var decoder = StructuredFieldValueDecoder()
+        decoder.keyDecodingStrategy = .lowercase
+
+        XCTAssertEqual(
+            Camel(item: "dromedary", parameters: .init(hasHump: true)),
+            try decoder.decode(from: Array("dromedary;hashump".utf8))
+        )
+        XCTAssertEqual(
+            Camel(item: "dromedary", parameters: .init(hasHump: nil)),
+            try decoder.decode(from: Array("dromedary".utf8))
+        )
+    }
+
     func testDecodingKeyMissingFromDictionary() throws {
         struct MissingKey: StructuredFieldValue {
             static let structuredFieldType: StructuredFieldType = .dictionary

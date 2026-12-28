@@ -35,7 +35,8 @@ extension DictionaryKeyedContainer: KeyedDecodingContainerProtocol {
     }
 
     func contains(_ key: Key) -> Bool {
-        self.dictionary.contains(where: { $0.0 == key.stringValue })
+        let wireKey = _StructuredHeaderCodingKey(key, keyDecodingStrategy: self.decoder.keyDecodingStrategy).stringValue
+        return self.dictionary.contains(where: { $0.0 == wireKey })
     }
 
     func decodeNil(forKey key: Key) throws -> Bool {
