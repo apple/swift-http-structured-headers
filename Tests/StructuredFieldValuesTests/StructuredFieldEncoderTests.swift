@@ -18,6 +18,86 @@ import XCTest
 
 // swift-format-ignore: DontRepeatTypeInStaticProperties
 final class StructuredFieldEncoderTests: XCTestCase {
+    @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+    private struct WideIntegerItem: StructuredFieldValue, Equatable {
+        static let structuredFieldType: StructuredFieldType = .item
+        var item: Int128
+    }
+
+    @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+    private struct WideIntegerParameterItem: StructuredFieldValue, Equatable {
+        struct Parameters: Codable, Equatable {
+            var count: UInt128?
+        }
+
+        static let structuredFieldType: StructuredFieldType = .item
+        var item: String
+        var parameters: Parameters
+    }
+
+    @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+    private struct WideIntegerDictionary: StructuredFieldValue, Equatable {
+        static let structuredFieldType: StructuredFieldType = .dictionary
+        var count: UInt128
+    }
+
+    @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+    private struct WideIntegerParameterDictionaryItem: StructuredFieldValue, Equatable {
+        static let structuredFieldType: StructuredFieldType = .item
+        var item: String
+        var parameters: [String: UInt128]
+    }
+
+    func testEncodeWideIntegerInKeyedItem() throws {
+        guard #available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *) else {
+            throw XCTSkip("Requires 128-bit integer Codable support")
+        }
+
+        let value = WideIntegerItem(item: -42)
+        let wire = try StructuredFieldValueEncoder().encode(value)
+        XCTAssertEqual(wire, Array("-42".utf8))
+        XCTAssertEqual(try StructuredFieldValueDecoder().decode(WideIntegerItem.self, from: wire), value)
+        XCTAssertThrowsError(try StructuredFieldValueEncoder().encode(WideIntegerItem(item: .max))) { error in
+            XCTAssertEqual(error as? StructuredHeaderError, .integerOutOfRange)
+        }
+    }
+
+    func testEncodeOptionalWideIntegerParameter() throws {
+        guard #available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *) else {
+            throw XCTSkip("Requires 128-bit integer Codable support")
+        }
+
+        let value = WideIntegerParameterItem(item: "example", parameters: .init(count: 42))
+        let wire = try StructuredFieldValueEncoder().encode(value)
+        XCTAssertEqual(wire, Array("example;count=42".utf8))
+        XCTAssertEqual(try StructuredFieldValueDecoder().decode(WideIntegerParameterItem.self, from: wire), value)
+    }
+
+    func testEncodeWideIntegerDictionaryMember() throws {
+        guard #available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *) else {
+            throw XCTSkip("Requires 128-bit integer Codable support")
+        }
+
+        let value = WideIntegerDictionary(count: 999_999_999_999_999)
+        let wire = try StructuredFieldValueEncoder().encode(value)
+        XCTAssertEqual(wire, Array("count=999999999999999".utf8))
+        XCTAssertEqual(try StructuredFieldValueDecoder().decode(WideIntegerDictionary.self, from: wire), value)
+    }
+
+    func testEncodeWideIntegerInParameterDictionary() throws {
+        guard #available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *) else {
+            throw XCTSkip("Requires 128-bit integer Codable support")
+        }
+
+        let value = WideIntegerParameterDictionaryItem(item: "example", parameters: ["count": 42])
+        let wire = try StructuredFieldValueEncoder().encode(value)
+        XCTAssertEqual(wire, Array("example;count=42".utf8))
+        XCTAssertEqual(
+            try StructuredFieldValueDecoder().decode(WideIntegerParameterDictionaryItem.self, from: wire),
+            value
+        )
+    }
+
     func testSimpleItemHeaderEncodeBareItem() throws {
         // We're going to try encoding a few bare items as item headers to confirm
         // that functions.

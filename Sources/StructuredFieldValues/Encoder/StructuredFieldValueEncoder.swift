@@ -604,6 +604,12 @@ extension _StructuredFieldEncoder {
         try self._encodeFixedWidthInteger(value, forKey: key)
     }
 
+    @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+    func encode(_ value: Int128, forKey key: String) throws {
+        let key = self.sanitizeKey(key)
+        try self._encodeFixedWidthInteger(value, forKey: key)
+    }
+
     func encode(_ value: UInt, forKey key: String) throws {
         let key = self.sanitizeKey(key)
         try self._encodeFixedWidthInteger(value, forKey: key)
@@ -625,6 +631,12 @@ extension _StructuredFieldEncoder {
     }
 
     func encode(_ value: UInt64, forKey key: String) throws {
+        let key = self.sanitizeKey(key)
+        try self._encodeFixedWidthInteger(value, forKey: key)
+    }
+
+    @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+    func encode(_ value: UInt128, forKey key: String) throws {
         let key = self.sanitizeKey(key)
         try self._encodeFixedWidthInteger(value, forKey: key)
     }
@@ -695,6 +707,16 @@ extension _StructuredFieldEncoder {
         case let value as DisplayString:
             try self.encode(value, forKey: key)
         default:
+            if #available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *) {
+                switch value {
+                case let value as Int128:
+                    return try self._encodeFixedWidthInteger(value, forKey: key)
+                case let value as UInt128:
+                    return try self._encodeFixedWidthInteger(value, forKey: key)
+                default: break
+                }
+            }
+
             // Ok, we don't know what this is. This can only happen for a dictionary, or
             // for anything with parameters, or for lists, or for inner lists.
             switch self.currentStackEntry.storage {

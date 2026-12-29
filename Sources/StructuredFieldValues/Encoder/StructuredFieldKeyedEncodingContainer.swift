@@ -69,6 +69,11 @@ extension StructuredFieldKeyedEncodingContainer: KeyedEncodingContainerProtocol 
         try self.encoder.encode(value, forKey: key.stringValue)
     }
 
+    @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+    mutating func encode(_ value: Int128, forKey key: Key) throws {
+        try self.encoder.encode(value, forKey: key.stringValue)
+    }
+
     mutating func encode(_ value: UInt, forKey key: Key) throws {
         try self.encoder.encode(value, forKey: key.stringValue)
     }
@@ -86,6 +91,11 @@ extension StructuredFieldKeyedEncodingContainer: KeyedEncodingContainerProtocol 
     }
 
     mutating func encode(_ value: UInt64, forKey key: Key) throws {
+        try self.encoder.encode(value, forKey: key.stringValue)
+    }
+
+    @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+    mutating func encode(_ value: UInt128, forKey key: Key) throws {
         try self.encoder.encode(value, forKey: key.stringValue)
     }
 
