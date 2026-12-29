@@ -25,7 +25,7 @@ struct ParametersDecoder<Key: CodingKey, BaseData: RandomAccessCollection> where
     }
 }
 
-extension ParametersDecoder: KeyedDecodingContainerProtocol {
+extension ParametersDecoder: StructuredFieldScalarKeyedDecodingContainer {
     var codingPath: [CodingKey] {
         self.decoder.codingPath
     }

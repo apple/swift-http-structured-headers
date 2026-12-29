@@ -30,7 +30,7 @@ struct KeyedItemDecoder<Key: CodingKey, BaseData: RandomAccessCollection> where 
     }
 }
 
-extension KeyedItemDecoder: KeyedDecodingContainerProtocol {
+extension KeyedItemDecoder: StructuredFieldScalarKeyedDecodingContainer {
     var codingPath: [CodingKey] {
         self.decoder.codingPath
     }

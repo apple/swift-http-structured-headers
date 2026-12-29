@@ -25,7 +25,7 @@ struct DictionaryKeyedContainer<Key: CodingKey, BaseData: RandomAccessCollection
     }
 }
 
-extension DictionaryKeyedContainer: KeyedDecodingContainerProtocol {
+extension DictionaryKeyedContainer: StructuredFieldScalarKeyedDecodingContainer {
     var codingPath: [CodingKey] {
         self.decoder.codingPath
     }

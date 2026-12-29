@@ -14,6 +14,28 @@
 import Foundation
 import RawStructuredFieldValues
 
+/// Keyed containers whose members can be bare scalar values.
+protocol StructuredFieldScalarKeyedDecodingContainer: KeyedDecodingContainerProtocol {}
+
+extension StructuredFieldScalarKeyedDecodingContainer {
+    @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+    func decode(_ type: Int128.Type, forKey key: Key) throws -> Int128 {
+        try self.decodeWideInteger(type, forKey: key)
+    }
+
+    @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+    func decode(_ type: UInt128.Type, forKey key: Key) throws -> UInt128 {
+        try self.decodeWideInteger(type, forKey: key)
+    }
+
+    private func decodeWideInteger<Integer: FixedWidthInteger & Decodable>(
+        _ type: Integer.Type,
+        forKey key: Key
+    ) throws -> Integer {
+        try self.decode(type, forKey: key)
+    }
+}
+
 /// A `StructuredFieldValueDecoder` allows decoding `Decodable` objects from a HTTP
 /// structured header field.
 public struct StructuredFieldValueDecoder: Sendable {
