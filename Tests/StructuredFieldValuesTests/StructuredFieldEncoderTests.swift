@@ -130,6 +130,40 @@ final class StructuredFieldEncoderTests: XCTestCase {
         }
     }
 
+    func testEncodeOutOfRangeDateThrows() throws {
+        struct KeyedDate: StructuredFieldValue {
+            static let structuredFieldType: StructuredFieldType = .dictionary
+            var date: Date
+        }
+
+        let encoder = StructuredFieldValueEncoder()
+        let invalid: [Double] = [
+            1e15,  // Too large, fails validation.
+            1e19,  // Doesn't fit in an Int64.
+            -1e19,
+            .infinity,
+            -.infinity,
+            .nan,
+        ]
+
+        for value in invalid {
+            let date = Date(timeIntervalSince1970: value)
+            XCTAssertThrowsError(try encoder.encode(ItemField(date)), "\(value)") { error in
+                XCTAssertEqual(error as? StructuredHeaderError, .invalidDate, "\(value)")
+            }
+            XCTAssertThrowsError(try encoder.encode(List([date])), "\(value)") { error in
+                XCTAssertEqual(error as? StructuredHeaderError, .invalidDate, "\(value)")
+            }
+            XCTAssertThrowsError(try encoder.encode(KeyedDate(date: date)), "\(value)") { error in
+                XCTAssertEqual(error as? StructuredHeaderError, .invalidDate, "\(value)")
+            }
+        }
+
+        // Fractions of a second are still dropped.
+        XCTAssertEqual(Array("@1".utf8), try encoder.encode(ItemField(Date(timeIntervalSince1970: 1.9))))
+        XCTAssertEqual(Array("@-1".utf8), try encoder.encode(ItemField(Date(timeIntervalSince1970: -1.9))))
+    }
+
     func testEncodeKeyedItemHeader() throws {
         struct KeyedItem<ItemType: Codable & Equatable>: Equatable, StructuredFieldValue {
             static var structuredFieldType: StructuredFieldType {
