@@ -308,7 +308,7 @@ extension _StructuredFieldEncoder: SingleValueEncodingContainer {
     }
 
     func encode(_ data: Date) throws {
-        let date = Int64(data.timeIntervalSince1970)
+        let date = try self.secondsSinceEpoch(data)
         try self.currentStackEntry.storage.insertBareItem(.date(date))
     }
 
@@ -470,7 +470,7 @@ extension _StructuredFieldEncoder {
     }
 
     func append(_ value: Date) throws {
-        let date = Int64(value.timeIntervalSince1970)
+        let date = try self.secondsSinceEpoch(value)
         try self.currentStackEntry.storage.appendBareItem(.date(date))
     }
 
@@ -644,7 +644,7 @@ extension _StructuredFieldEncoder {
 
     func encode(_ value: Date, forKey key: String) throws {
         let key = self.sanitizeKey(key)
-        let date = Int64(value.timeIntervalSince1970)
+        let date = try self.secondsSinceEpoch(value)
         try self.currentStackEntry.storage.insertBareItem(.date(date), atKey: key)
     }
 
@@ -775,6 +775,13 @@ extension _StructuredFieldEncoder {
     private func _encodeBinaryFloatingPoint<T: BinaryFloatingPoint>(_ value: T, forKey key: String) throws {
         let pseudoDecimal = try PseudoDecimal(Double(value))
         try self.currentStackEntry.storage.insertBareItem(.decimal(pseudoDecimal), atKey: key)
+    }
+
+    private func secondsSinceEpoch(_ date: Date) throws -> Int64 {
+        guard let seconds = Int64(exactly: date.timeIntervalSince1970.rounded(.towardZero)) else {
+            throw StructuredHeaderError.invalidDate
+        }
+        return seconds
     }
 
     private func sanitizeKey(_ key: String) -> String {
