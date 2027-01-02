@@ -680,4 +680,157 @@ final class StructuredFieldEncoderTests: XCTestCase {
             try lowercaseEncoder.encode(DictionaryField(["list": list]))
         )
     }
+
+    func testEncodeRawRepresentableValuesInEveryPosition() throws {
+        enum Coding: String, Codable {
+            case gzip
+            case brotli = "br"
+        }
+
+        enum Level: Int, Codable {
+            case fast = 1
+            case best = 9
+        }
+
+        struct Parameters: Codable, Equatable {
+            var level: Level
+            var fallback: Coding?
+        }
+
+        struct CodingItem: StructuredFieldValue, Equatable {
+            static let structuredFieldType: StructuredFieldType = .item
+            var item: Coding
+            var parameters: Parameters
+        }
+
+        struct CodingList: StructuredFieldValue, Equatable {
+            static let structuredFieldType: StructuredFieldType = .list
+            var items: [Coding]
+        }
+
+        struct CodingInnerLists: StructuredFieldValue, Equatable {
+            static let structuredFieldType: StructuredFieldType = .list
+            var items: [[Coding]]
+        }
+
+        struct CodingItems: StructuredFieldValue, Equatable {
+            static let structuredFieldType: StructuredFieldType = .list
+            var items: [CodingItem]
+        }
+
+        struct CodingInnerListsOfItems: StructuredFieldValue, Equatable {
+            static let structuredFieldType: StructuredFieldType = .list
+            var items: [[CodingItem]]
+        }
+
+        struct CodingDictionary: StructuredFieldValue, Equatable {
+            static let structuredFieldType: StructuredFieldType = .dictionary
+            var preferred: Coding
+            var level: Level
+            var other: CodingItem
+        }
+
+        func assertRoundTrips<Field: StructuredFieldValue & Equatable>(
+            _ field: Field,
+            _ expected: String,
+            line: UInt = #line
+        ) throws {
+            let encoded = try StructuredFieldValueEncoder().encode(field)
+            XCTAssertEqual(String(decoding: encoded, as: UTF8.self), expected, line: line)
+            XCTAssertEqual(try StructuredFieldValueDecoder().decode(Field.self, from: encoded), field, line: line)
+        }
+
+        let item = CodingItem(item: .gzip, parameters: Parameters(level: .best, fallback: .brotli))
+        let itemWithoutFallback = CodingItem(item: .brotli, parameters: Parameters(level: .fast))
+
+        try assertRoundTrips(item, "gzip;level=9;fallback=br")
+        try assertRoundTrips(CodingList(items: [.gzip, .brotli]), "gzip, br")
+        try assertRoundTrips(CodingInnerLists(items: [[.gzip, .brotli], []]), "(gzip br), ()")
+        try assertRoundTrips(
+            CodingItems(items: [item, itemWithoutFallback]),
+            "gzip;level=9;fallback=br, br;level=1"
+        )
+        try assertRoundTrips(CodingInnerListsOfItems(items: [[itemWithoutFallback]]), "(br;level=1)")
+        try assertRoundTrips(
+            CodingDictionary(preferred: .gzip, level: .fast, other: itemWithoutFallback),
+            "preferred=gzip, level=1, other=br;level=1"
+        )
+    }
+
+    func testEncodeItemWithParametersFirst() throws {
+        struct Parameters: Codable, Equatable {
+            var q: Int
+        }
+
+        struct ParametersFirst: StructuredFieldValue, Equatable {
+            static let structuredFieldType: StructuredFieldType = .item
+            var parameters: Parameters
+            var item: Int
+        }
+
+        let field = ParametersFirst(parameters: Parameters(q: 1), item: 2)
+        let encoder = StructuredFieldValueEncoder()
+        XCTAssertEqual(Array("2;q=1".utf8), try encoder.encode(field))
+        XCTAssertEqual(Array("2;q=1".utf8), try encoder.encode(List([field])))
+        XCTAssertEqual(Array("(2;q=1)".utf8), try encoder.encode(List([[field]])))
+    }
+
+    func testEncodeParametersWithoutItemThrows() throws {
+        struct Parameters: Codable, Equatable {
+            var q: Int
+        }
+
+        struct OptionalItem: StructuredFieldValue, Equatable {
+            static let structuredFieldType: StructuredFieldType = .item
+            var item: Int?
+            var parameters: Parameters
+        }
+
+        let field = OptionalItem(item: nil, parameters: Parameters(q: 1))
+        let encoder = StructuredFieldValueEncoder()
+
+        func assertThrows<Field: StructuredFieldValue>(_ field: Field, line: UInt = #line) {
+            XCTAssertThrowsError(try encoder.encode(field), line: line) { error in
+                XCTAssertEqual(error as? StructuredHeaderError, .invalidTypeForItem, line: line)
+            }
+        }
+
+        assertThrows(field)
+        assertThrows(List([field]))
+        assertThrows(List([[field]]))
+    }
+
+    func testEncodeSingleValuesWhereContainersAreNeededThrows() throws {
+        enum Coding: String, StructuredFieldValue {
+            static let structuredFieldType: StructuredFieldType = .dictionary
+            case gzip
+        }
+
+        struct ItemWithBadParameters: StructuredFieldValue {
+            static let structuredFieldType: StructuredFieldType = .item
+            var item: Int
+            var parameters: Coding
+        }
+
+        struct NestedItem: StructuredFieldValue {
+            static let structuredFieldType: StructuredFieldType = .item
+            var item: [String: Int]
+        }
+
+        let encoder = StructuredFieldValueEncoder()
+
+        func assertThrows<Field: StructuredFieldValue>(_ field: Field, line: UInt = #line) {
+            XCTAssertThrowsError(try encoder.encode(field), line: line) { error in
+                XCTAssertEqual(error as? StructuredHeaderError, .invalidTypeForItem, line: line)
+            }
+        }
+
+        // A single value isn't a dictionary or a set of parameters.
+        assertThrows(Coding.gzip)
+        assertThrows(ItemWithBadParameters(item: 1, parameters: .gzip))
+
+        // The reverse: the bare item can't be a container.
+        assertThrows(NestedItem(item: ["a": 1]))
+        assertThrows(NestedItem(item: [:]))
+    }
 }
