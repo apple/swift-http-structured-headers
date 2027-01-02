@@ -125,7 +125,7 @@ class _StructuredFieldEncoder {
         case .dictionaryHeader:
             // No encoding happened.
             return []
-        case .listHeader, .list, .itemHeader, .item, .bareInnerList, .innerList,
+        case .listHeader, .list, .itemHeader, .item, .bareItem, .bareInnerList, .innerList,
             .parameters, .itemOrInnerList:
             throw StructuredHeaderError.invalidTypeForItem
         }
@@ -141,7 +141,7 @@ class _StructuredFieldEncoder {
         case .listHeader:
             // No encoding happened
             return []
-        case .dictionaryHeader, .dictionary, .itemHeader, .item, .bareInnerList, .innerList,
+        case .dictionaryHeader, .dictionary, .itemHeader, .item, .bareItem, .bareInnerList, .innerList,
             .parameters, .itemOrInnerList:
             throw StructuredHeaderError.invalidTypeForItem
         }
@@ -169,11 +169,11 @@ class _StructuredFieldEncoder {
 
         switch self.currentStackEntry.storage {
         case .item(let item):
-            return try self.serializer.writeItemFieldValue(Item(item))
+            return try self.serializer.writeItemFieldValue(Item(validating: item))
         case .itemHeader:
             // No encoding happened
             return []
-        case .dictionaryHeader, .dictionary, .listHeader, .list, .bareInnerList, .innerList,
+        case .dictionaryHeader, .dictionary, .listHeader, .list, .bareItem, .bareInnerList, .innerList,
             .parameters, .itemOrInnerList:
             throw StructuredHeaderError.invalidTypeForItem
         }
@@ -387,7 +387,7 @@ extension _StructuredFieldEncoder {
         case .list(let list):
             return list.count
 
-        case .listHeader:
+        case .listHeader, .bareItem:
             return 0
 
         case .dictionaryHeader, .dictionary, .itemHeader, .item, .parameters, .itemOrInnerList:
@@ -531,7 +531,7 @@ extension _StructuredFieldEncoder {
                 try value.encode(to: self)
                 try self.pop()
 
-            case .dictionaryHeader, .dictionary, .itemHeader, .item, .parameters, .itemOrInnerList:
+            case .dictionaryHeader, .dictionary, .itemHeader, .item, .bareItem, .parameters, .itemOrInnerList:
                 throw StructuredHeaderError.invalidTypeForItem
             }
         }
@@ -709,11 +709,28 @@ extension _StructuredFieldEncoder {
                 try value.encode(to: self)
                 try self.pop()
 
+            case .itemHeader:
+                // This is an item, but we don't know its bare item yet: "parameters" may come first.
+                self.currentStackEntry.storage = .item(.init(bareItem: nil, parameters: [:]))
+                fallthrough
+
             case .item:
-                guard key == "parameters" else {
+                switch key {
+                case "item":
+                    self.push(key: .init(stringValue: key), newStorage: .bareItem(nil))
+                    try value.encode(to: self)
+                    try self.pop()
+                case "parameters":
+                    self.push(key: .init(stringValue: key), newStorage: .parameters([:]))
+                    try value.encode(to: self)
+                    try self.pop()
+                default:
                     throw StructuredHeaderError.invalidTypeForItem
                 }
-                self.push(key: .init(stringValue: key), newStorage: .parameters([:]))
+
+            case .parameters:
+                // Parameter values are always bare items.
+                self.push(key: .init(stringValue: key), newStorage: .bareItem(nil))
                 try value.encode(to: self)
                 try self.pop()
 
@@ -733,6 +750,10 @@ extension _StructuredFieldEncoder {
 
             case .itemOrInnerList(let params):
                 switch key {
+                case "item":
+                    self.push(key: .init(stringValue: key), newStorage: .bareItem(nil))
+                    try value.encode(to: self)
+                    try self.pop()
                 case "items":
                     // We're a list!
                     self.currentStackEntry.storage = .innerList(InnerList(bareInnerList: [], parameters: params))
@@ -758,8 +779,7 @@ extension _StructuredFieldEncoder {
                     throw StructuredHeaderError.invalidTypeForItem
                 }
 
-            case .list, .itemHeader, .bareInnerList,
-                .parameters:
+            case .list, .bareItem, .bareInnerList:
                 throw StructuredHeaderError.invalidTypeForItem
             }
         }
@@ -799,8 +819,9 @@ extension _StructuredFieldEncoder {
     /// This controls what container types are allowed, and is where partial
     /// encodes are stored.
     ///
-    /// Note that we never have a bare item here. This is deliberate: bare items
-    /// are not a container for anything else, and so can never appear.
+    /// Note that a bare item is not a container for anything else. It only appears
+    /// here while a type that encodes itself as a single value, such as an enum with
+    /// a raw value, is being encoded.
     internal enum NodeType {
         case dictionaryHeader
         case listHeader
@@ -809,6 +830,7 @@ extension _StructuredFieldEncoder {
         case list([ItemOrInnerList])
         case innerList(InnerList)
         case item(PartialItem)
+        case bareItem(RFC9651BareItem?)
         case bareInnerList(BareInnerList)
         case parameters(OrderedMap<String, RFC9651BareItem>)
         case itemOrInnerList(OrderedMap<String, RFC9651BareItem>)
@@ -830,6 +852,17 @@ extension _StructuredFieldEncoder {
                 item.parameters = params
                 self = .item(item)
 
+            case (.item(var item), .bareItem(.some(let bareItem))) where key.stringValue == "item":
+                item.bareItem = bareItem
+                self = .item(item)
+
+            case (.itemOrInnerList(let params), .bareItem(.some(let bareItem))) where key.stringValue == "item":
+                self = .item(PartialItem(bareItem: bareItem, parameters: params))
+
+            case (.parameters(var map), .bareItem(.some(let bareItem))):
+                map[key.stringValue] = bareItem
+                self = .parameters(map)
+
             case (.innerList(var list), .parameters(let params)) where key.stringValue == "parameters":
                 list.rfc9651Parameters = params
                 self = .innerList(list)
@@ -839,12 +872,12 @@ extension _StructuredFieldEncoder {
                 self = .innerList(list)
 
             case (.innerList(var list), .item(let item)) where key.intValue != nil:
-                list.bareInnerList.append(Item(item))
+                list.bareInnerList.append(try Item(validating: item))
                 self = .innerList(list)
 
             case (.bareInnerList(var list), .item(let item)):
                 precondition(key.intValue == list.count)
-                list.append(Item(item))
+                list.append(try Item(validating: item))
                 self = .bareInnerList(list)
 
             case (.itemOrInnerList, .parameters(let params)) where key.stringValue == "parameters":
@@ -861,7 +894,7 @@ extension _StructuredFieldEncoder {
                 self = .dictionary(map)
 
             case (.dictionary(var map), .item(let item)):
-                map[key.stringValue] = .item(Item(item))
+                map[key.stringValue] = .item(try Item(validating: item))
                 self = .dictionary(map)
 
             case (.listHeader, .list(let list)) where key.stringValue == "items":
@@ -871,14 +904,14 @@ extension _StructuredFieldEncoder {
                 self = .list([.innerList(innerList)])
 
             case (.listHeader, .item(let item)) where key.intValue != nil:
-                self = .list([.item(Item(item))])
+                self = .list([.item(try Item(validating: item))])
 
             case (.list(var list), .innerList(let innerList)) where key.intValue != nil:
                 list.append(.innerList(innerList))
                 self = .list(list)
 
             case (.list(var list), .item(let item)) where key.intValue != nil:
-                list.append(.item(Item(item)))
+                list.append(.item(try Item(validating: item)))
                 self = .list(list)
 
             default:
@@ -907,29 +940,45 @@ extension _StructuredFieldEncoder {
                 }
 
             case .itemOrInnerList(let params):
-                // Key can only be item: if we have a key, we must have asked for a keyed
-                // container, which would have disambiguated what we were getting.
-                if key == "item" {
+                // No key means the value encoded itself as a single value, which makes this an item.
+                // Otherwise the key can only be item: a keyed container would have disambiguated
+                // what we were getting.
+                if key == nil || key == "item" {
                     self = .item(PartialItem(bareItem: bareItem, parameters: params))
                 } else {
                     throw StructuredHeaderError.invalidTypeForItem
                 }
 
+            case .bareItem:
+                guard key == nil else {
+                    throw StructuredHeaderError.invalidTypeForItem
+                }
+                self = .bareItem(bareItem)
+
             case .dictionaryHeader:
                 // Ok cool, this is a dictionary.
+                guard let key = key else {
+                    throw StructuredHeaderError.invalidTypeForItem
+                }
                 var map = OrderedMap<String, ItemOrInnerList>()
 
                 // Bare item here means item, no parameters.
-                map[key!] = .item(.init(bareItem: bareItem, parameters: [:]))
+                map[key] = .item(.init(bareItem: bareItem, parameters: [:]))
                 self = .dictionary(map)
 
             case .dictionary(var map):
+                guard let key = key else {
+                    throw StructuredHeaderError.invalidTypeForItem
+                }
                 // Bare item here means item, no parameters.
-                map[key!] = .item(.init(bareItem: bareItem, parameters: [:]))
+                map[key] = .item(.init(bareItem: bareItem, parameters: [:]))
                 self = .dictionary(map)
 
             case .parameters(var map):
-                map[key!] = bareItem
+                guard let key = key else {
+                    throw StructuredHeaderError.invalidTypeForItem
+                }
+                map[key] = bareItem
                 self = .parameters(map)
 
             case .listHeader, .list, .innerList, .bareInnerList:
@@ -956,7 +1005,7 @@ extension _StructuredFieldEncoder {
                 list.append(Item(bareItem: bareItem, parameters: [:]))
                 self = .bareInnerList(list)
 
-            case .dictionaryHeader, .dictionary, .itemHeader, .item,
+            case .dictionaryHeader, .dictionary, .itemHeader, .item, .bareItem,
                 .parameters, .itemOrInnerList:
                 throw StructuredHeaderError.invalidTypeForItem
             }
@@ -965,8 +1014,12 @@ extension _StructuredFieldEncoder {
 }
 
 extension Item {
-    fileprivate init(_ partialItem: _StructuredFieldEncoder.NodeType.PartialItem) {
-        self.init(bareItem: partialItem.bareItem!, parameters: partialItem.parameters)
+    fileprivate init(validating partialItem: _StructuredFieldEncoder.NodeType.PartialItem) throws {
+        guard let bareItem = partialItem.bareItem else {
+            // Nothing was encoded for the item itself, and parameters can't appear on their own.
+            throw StructuredHeaderError.invalidTypeForItem
+        }
+        self.init(bareItem: bareItem, parameters: partialItem.parameters)
     }
 }
 
